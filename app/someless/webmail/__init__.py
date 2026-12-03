@@ -41,25 +41,41 @@ def _load_secret_key(data_dir):
 
 def _load_mailbox():
     """The mailbox this request is for: the one signed in with, while its password is the one it
-    signed in with, or one on its list (accounts.py): the tab's own (/u/<id>/...), else the one
-    used last. g.mailbox is it; g.owner the one signed in with; g.accounts all of them."""
+    signed in with, or one on its list (accounts.py), or one opened beside it with a link: the
+    tab's own (/u/<id>/...), else the one used last. g.mailbox is it; g.owner the one signed in
+    with; g.accounts all of them."""
     g.mailbox, g.owner, g.accounts, g.account_gone = None, None, [], False
     if request.endpoint in ("static", "healthz"):
         return
     mailbox_id = session.get("mailbox_id")
     if mailbox_id is None:
         return
-    row = get_db().execute("SELECT * FROM mailboxes WHERE id = ?", (mailbox_id,)).fetchone()
-    if row is None or row["password_version"] != session.get("password_version"):
-        session.clear()   # deleted, or its password changed: log in again
-        return
-    if row["disabled"]:   # disabled since (disabling.py): signed out, and the login page says why
-        session.clear()
-        session["notice"] = disabling.NOTICE
-        return
+    database = get_db()
+    opened, still = [], []   # the ones opened with a link: closed when gone, given a new password or disabled
+    for opened_id, version in session.get("opened") or []:
+        found = database.execute("SELECT * FROM mailboxes WHERE id = ?", (opened_id,)).fetchone()
+        if found is not None and found["password_version"] == version and not found["disabled"]:
+            opened.append(found)
+            still.append([opened_id, version])
+    if len(still) != len(session.get("opened") or []):
+        session["opened"] = still
+    row = database.execute("SELECT * FROM mailboxes WHERE id = ?", (mailbox_id,)).fetchone()
+    if row is None or row["password_version"] != session.get("password_version") or row["disabled"]:
+        if opened:   # the one signed in with is closed: the first opened beside it takes its place
+            row = opened.pop(0)
+            session["mailbox_id"], session["password_version"] = still[0]
+            session["opened"] = still[1:]
+        else:
+            notice = row is not None and row["password_version"] == session.get("password_version")
+            session.clear()   # deleted, or its password changed: log in again
+            if notice:   # disabled since (disabling.py): signed out, and the login page says why
+                session["notice"] = disabling.NOTICE
+            return
     session.permanent = True   # (LOGIN_LASTS; a login from before it lasts from its next visit)
     g.owner = row
     g.accounts = [row, *accounts.linked(row["id"])]
+    known = {one["id"] for one in g.accounts}
+    g.accounts += [one for one in opened if one["id"] not in known]
     by_id = {one["id"]: one for one in g.accounts}
     asked = request.environ.get("someless.account")
     if asked is not None and asked not in by_id:
@@ -103,6 +119,25 @@ def _signed_in(row):
     session.permanent = True   # until Log out (LOGIN_LASTS)
     remember_login(row["id"])   # (Settings > Security lists them)
     return redirect(url_for("mail.home"))
+
+
+def _opened(row):
+    """A mailbox opened with a link (the panel's Open webmail, an app's sign-in link): in its own
+    address (/u/<id>/), beside the ones open in this browser already, never in their place, so
+    each tab stays on its own. Kept for this browser only: never put on another mailbox's list.
+    accounts.MOST_OPENED at once."""
+    from .settings import remember_login
+    if g.owner is None:   # nobody's signed in here yet
+        _signed_in(row)
+        return redirect(accounts.home(row["id"]))
+    if row["id"] not in {one["id"] for one in g.accounts}:
+        if len(g.accounts) >= accounts.MOST_OPENED:
+            return render_template("webmail-login.html", email="", problem=(
+                f"You have {accounts.MOST_OPENED} mailboxes open here. Log out of one in its tab, then open "
+                "this one again.")), 400
+        session["opened"] = [*(session.get("opened") or []), [row["id"], row["password_version"]]]
+    remember_login(row["id"])
+    return redirect(accounts.home(row["id"]))
 
 
 def _added(row):
@@ -151,7 +186,7 @@ def enter():
             "again, or log in with the mailbox's password.")), 400
     if row["disabled"]:
         return render_template("webmail-login.html", email=row["email"], problem=disabling.NOTICE), 403
-    return _signed_in(row)
+    return _opened(row)
 
 
 LINK_GONE = "This sign-in link has expired. Sign in with your password."
@@ -168,14 +203,28 @@ def sso(token):
     webmail_site.log_link("used", row["id"], row["email"], taken["api_key_id"], request.remote_addr)
     if row["disabled"]:
         return render_template("webmail-login.html", email="", problem=disabling.NOTICE), 403
-    response = _signed_in(row)
+    response = _opened(row)
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
 def logout():
+    """Log out in a tab: its own mailbox. One opened beside others with a link closes alone, and so
+    does the one signed in with while some are open beside it (the first of those takes its place,
+    with its own list); otherwise the browser is signed out, as before."""
+    opened = session.get("opened") or []
+    here = g.mailbox
+    if here is not None and opened:
+        if any(opened_id == here["id"] for opened_id, _ in opened):
+            session["opened"] = [pair for pair in opened if pair[0] != here["id"]]
+            return redirect(accounts.home(g.owner["id"]))
+        if here["id"] == g.owner["id"]:
+            (first, version), rest = opened[0], opened[1:]
+            session["mailbox_id"], session["password_version"], session["opened"] = first, version, rest
+            session["current"] = first
+            return redirect(accounts.home(first))
     session.clear()
-    return redirect(url_for("login"))
+    return redirect(accounts.plain(url_for("login")))
 
 
 def healthz():

@@ -19,6 +19,7 @@ from ..db import get_db
 from .jmap import Jmap, MailError, MailUnavailable
 
 MOST = 5   # accounts on one list, its own mailbox included
+MOST_OPENED = 20   # mailboxes open at once in one browser, with the ones opened by a link (webmail/__init__.py)
 PATH = re.compile(r"^/u/(\d{1,9})(/.*)?$")
 
 bp = Blueprint("accounts", __name__, url_prefix="/accounts")
@@ -44,6 +45,13 @@ class AccountPaths:
 def home(mailbox_id):
     """An account's own address in the webmail."""
     return f"/u/{mailbox_id}/"
+
+
+def plain(url):
+    """An address made in a tab's account (/u/<id>/...), without it: for the login page, which
+    belongs to no account."""
+    found = PATH.match(url)
+    return (found.group(2) or "/") if found else url
 
 
 def linked(owner_id):
@@ -140,9 +148,13 @@ def remove(mailbox_id):
     row = next((one for one in g.accounts if one["id"] == mailbox_id), None)
     if row is None or mailbox_id == g.owner["id"]:
         return {"problem": "That account can't be taken off this list."}, 400
-    database = get_db()
-    database.execute("DELETE FROM webmail_accounts WHERE owner_id = ? AND mailbox_id = ?", (g.owner["id"], mailbox_id))
-    database.commit()
+    opened = session.get("opened") or []
+    if any(pair[0] == mailbox_id for pair in opened):   # one opened with a link: closed, in this browser
+        session["opened"] = [pair for pair in opened if pair[0] != mailbox_id]
+    else:
+        database = get_db()
+        database.execute("DELETE FROM webmail_accounts WHERE owner_id = ? AND mailbox_id = ?", (g.owner["id"], mailbox_id))
+        database.commit()
     if session.get("current") == mailbox_id:
         session["current"] = g.owner["id"]
     return {"message": f"{row['email']} was taken off this list.",

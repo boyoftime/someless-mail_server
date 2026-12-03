@@ -405,8 +405,8 @@ def test_the_ticket_signs_the_webmail_in_once(app, client, login, mail, mailbox)
 
     response = mail.get(f"/enter?ticket={ticket}")
 
-    assert response.headers["Location"] == "/"   # the ticket leaves the address bar at once
-    assert "ceo@pineloop.online" in text(mail.get("/mail/inbox"))
+    assert response.headers["Location"] == f"/u/{mailbox}/"   # its own address: the ticket leaves the address bar at once
+    assert "ceo@pineloop.online" in text(mail.get(f"/u/{mailbox}/mail/inbox"))
     other = mail.application.test_client()
     again = other.get(f"/enter?ticket={ticket}")
     assert again.status_code == 400 and "Open the webmail from the Mailboxes page again" in text(again)

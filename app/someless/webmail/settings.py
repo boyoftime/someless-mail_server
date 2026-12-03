@@ -615,8 +615,13 @@ def password():
     database.commit()
     engine_sync.after_change()
     if g.owner is not None and row["id"] != g.owner["id"]:
-        # one on the list of another account, which stays signed in: it stays on the list, with it
-        accounts.keep(g.owner["id"], row["id"], row["password_version"] + 1)
+        # one on the list of another account, or opened beside it with a link, which stays signed
+        # in: it stays, with its new password
+        opened = session.get("opened") or []
+        if any(pair[0] == row["id"] for pair in opened):
+            session["opened"] = [[pair[0], row["password_version"] + 1] if pair[0] == row["id"] else pair for pair in opened]
+        else:
+            accounts.keep(g.owner["id"], row["id"], row["password_version"] + 1)
         return {"message": "Your password was changed. Mail apps will ask for the new one."}
     session.clear()
     session["notice"] = "Your password was changed. Log in with the new one."

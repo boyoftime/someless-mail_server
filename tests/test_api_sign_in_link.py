@@ -37,8 +37,8 @@ def test_a_link_opens_the_webmail_signed_in(api, app, webmail_client):
     assert answer.headers["Cache-Control"] == "no-store"
     opened = webmail_client.get(f"/sso/{token_of(body['url'])}")
     assert opened.status_code == 302 and "/sso/" not in opened.headers["Location"]   # (the token leaves the address bar)
-    home = webmail_client.get(opened.headers["Location"])   # (as a login with the password: home, then the inbox)
-    assert home.headers["Location"] == "/mail/inbox"
+    home = webmail_client.get(opened.headers["Location"])   # (its own address, /u/<id>/: home, then the inbox)
+    assert home.headers["Location"] == f"/u/{mailbox_id}/mail/inbox"
     assert webmail_client.get("/mail/inbox").status_code == 200
 
 
