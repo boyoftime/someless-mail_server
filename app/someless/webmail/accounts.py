@@ -19,7 +19,7 @@ from ..db import get_db
 from .jmap import Jmap, MailError, MailUnavailable
 
 MOST = 5   # accounts on one list, its own mailbox included
-MOST_OPENED = 20   # mailboxes open at once in one browser, with the ones opened by a link (webmail/__init__.py)
+MOST_OPENED = 20   # mailboxes opened with a link, beside the one signed in with (webmail/__init__.py)
 PATH = re.compile(r"^/u/(\d{1,9})(/.*)?$")
 
 bp = Blueprint("accounts", __name__, url_prefix="/accounts")
@@ -87,6 +87,18 @@ def name_of(row):
     return views.display_name(row["id"]) or row["email"].partition("@")[0]
 
 
+def on_card():
+    """The accounts this tab's card shows: the mailbox at its head (head()) and the ones on its own
+    list. Never the mailboxes opened beside it with links: they're the browser's, not its."""
+    return g.get("card") or []
+
+
+def head():
+    """The mailbox whose list this tab's card is: the one signed in with, or one opened with a link.
+    Add another account puts a mailbox on its list."""
+    return on_card()[0]
+
+
 def card():
     """The accounts on the account card (a template global): the one signed in with first, then
     the ones it added; the one in sight is active."""
@@ -95,10 +107,10 @@ def card():
     if g.get("mailbox") is None:
         return []
     shown = []
-    for row in g.accounts:
+    for row in on_card():
         name = name_of(row)
         shown.append({"id": row["id"], "email": row["email"], "name": name, "initial": name[:1].upper(), "hue": hue(row["email"]),
-                      "url": home(row["id"]), "active": row["id"] == g.mailbox["id"], "own": row["id"] == g.owner["id"],
+                      "url": home(row["id"]), "active": row["id"] == g.mailbox["id"], "own": row["id"] == head()["id"],
                       "picture": picture_url(row["id"])})
     return shown
 
@@ -132,7 +144,7 @@ def unread():
     if refused:
         return refused
     counts = {}
-    for row in g.accounts:
+    for row in on_card():
         count = _unread(row["email"])
         if count is not None:
             counts[str(row["id"])] = count
@@ -141,21 +153,18 @@ def unread():
 
 @bp.post("/<int:mailbox_id>/remove")
 def remove(mailbox_id):
-    """One taken off the list of the mailbox signed in with (never that one itself)."""
+    """One taken off the list on this tab's card (head(): never that one itself)."""
     refused = _signed_in()
     if refused:
         return refused
-    row = next((one for one in g.accounts if one["id"] == mailbox_id), None)
-    if row is None or mailbox_id == g.owner["id"]:
+    row = next((one for one in on_card() if one["id"] == mailbox_id), None)
+    owner = head()
+    if row is None or mailbox_id == owner["id"]:
         return {"problem": "That account can't be taken off this list."}, 400
-    opened = session.get("opened") or []
-    if any(pair[0] == mailbox_id for pair in opened):   # one opened with a link: closed, in this browser
-        session["opened"] = [pair for pair in opened if pair[0] != mailbox_id]
-    else:
-        database = get_db()
-        database.execute("DELETE FROM webmail_accounts WHERE owner_id = ? AND mailbox_id = ?", (g.owner["id"], mailbox_id))
-        database.commit()
+    database = get_db()
+    database.execute("DELETE FROM webmail_accounts WHERE owner_id = ? AND mailbox_id = ?", (owner["id"], mailbox_id))
+    database.commit()
     if session.get("current") == mailbox_id:
-        session["current"] = g.owner["id"]
+        session["current"] = owner["id"]
     return {"message": f"{row['email']} was taken off this list.",
-            "url": home(g.owner["id"]) if g.mailbox["id"] == mailbox_id else None}
+            "url": home(owner["id"]) if g.mailbox["id"] == mailbox_id else None}

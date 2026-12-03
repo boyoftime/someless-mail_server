@@ -620,8 +620,8 @@ def password():
         opened = session.get("opened") or []
         if any(pair[0] == row["id"] for pair in opened):
             session["opened"] = [[pair[0], row["password_version"] + 1] if pair[0] == row["id"] else pair for pair in opened]
-        else:
-            accounts.keep(g.owner["id"], row["id"], row["password_version"] + 1)
+        else:   # (on the list of this tab's card)
+            accounts.keep(accounts.head()["id"], row["id"], row["password_version"] + 1)
         return {"message": "Your password was changed. Mail apps will ask for the new one."}
     session.clear()
     session["notice"] = "Your password was changed. Log in with the new one."

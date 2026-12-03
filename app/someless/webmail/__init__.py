@@ -43,8 +43,8 @@ def _load_mailbox():
     """The mailbox this request is for: the one signed in with, while its password is the one it
     signed in with, or one on its list (accounts.py), or one opened beside it with a link: the
     tab's own (/u/<id>/...), else the one used last. g.mailbox is it; g.owner the one signed in
-    with; g.accounts all of them."""
-    g.mailbox, g.owner, g.accounts, g.account_gone = None, None, [], False
+    with; g.accounts all of them; g.card the ones its tab's card shows (accounts.on_card)."""
+    g.mailbox, g.owner, g.accounts, g.account_gone, g.card = None, None, [], False, []
     if request.endpoint in ("static", "healthz"):
         return
     mailbox_id = session.get("mailbox_id")
@@ -73,16 +73,27 @@ def _load_mailbox():
             return
     session.permanent = True   # (LOGIN_LASTS; a login from before it lasts from its next visit)
     g.owner = row
-    g.accounts = [row, *accounts.linked(row["id"])]
-    known = {one["id"] for one in g.accounts}
-    g.accounts += [one for one in opened if one["id"] not in known]
-    by_id = {one["id"]: one for one in g.accounts}
+    # Each mailbox with its own list: the one signed in with, then each opened beside it with a link
+    # (one on a list already isn't a card of its own). A tab's card is the one its mailbox heads, or is on.
+    cards = [[row, *accounts.linked(row["id"])]]
+    known = {one["id"] for one in cards[0]}
+    for one in opened:
+        if one["id"] not in known:
+            cards.append([one, *accounts.linked(one["id"])])
+            known.update(member["id"] for member in cards[-1])
+    by_id = {}
+    for card in cards:
+        for one in card:
+            by_id.setdefault(one["id"], one)
+    g.accounts = list(by_id.values())
     asked = request.environ.get("someless.account")
     if asked is not None and asked not in by_id:
         g.account_gone = True   # (taken off the list, or its password changed, since the tab opened)
         return
     wanted = asked if asked is not None else session.get("current")
     g.mailbox = by_id.get(wanted, row)
+    g.card = (next((card for card in cards if card[0]["id"] == g.mailbox["id"]), None)
+              or next(card for card in cards if any(one["id"] == g.mailbox["id"] for one in card)))
     if asked is not None and request.method == "GET" and request.accept_mimetypes.best == "text/html":
         session["current"] = asked   # (a page opened on it: plain addresses open it next)
 
@@ -124,31 +135,31 @@ def _signed_in(row):
 def _opened(row):
     """A mailbox opened with a link (the panel's Open webmail, an app's sign-in link): in its own
     address (/u/<id>/), beside the ones open in this browser already, never in their place, so
-    each tab stays on its own. Kept for this browser only: never put on another mailbox's list.
-    accounts.MOST_OPENED at once."""
+    each tab stays on its own. Kept for this browser only: never put on another mailbox's list, nor
+    shown on another's card (accounts.on_card): its tab shows it with its own list.
+    accounts.MOST_OPENED beside the one signed in with: past that, the one opened first closes."""
     from .settings import remember_login
     if g.owner is None:   # nobody's signed in here yet
         _signed_in(row)
         return redirect(accounts.home(row["id"]))
     if row["id"] not in {one["id"] for one in g.accounts}:
-        if len(g.accounts) >= accounts.MOST_OPENED:
-            return render_template("webmail-login.html", email="", problem=(
-                f"You have {accounts.MOST_OPENED} mailboxes open here. Log out of one in its tab, then open "
-                "this one again.")), 400
-        session["opened"] = [*(session.get("opened") or []), [row["id"], row["password_version"]]]
+        opened = [*(session.get("opened") or []), [row["id"], row["password_version"]]]
+        session["opened"] = opened[-accounts.MOST_OPENED:]
     remember_login(row["id"])
     return redirect(accounts.home(row["id"]))
 
 
 def _added(row):
-    """Add another account: the mailbox put on the list of the one signed in with (at most
-    accounts.MOST), and in sight, in its own address. One on the list already: in sight."""
+    """Add another account: the mailbox put on the list of the one in this tab (accounts.head: the
+    one signed in with, or one opened with a link), at most accounts.MOST, and in sight, in its own
+    address. One on the list already: in sight."""
     from .settings import remember_login
-    if row["id"] not in {one["id"] for one in g.accounts}:
-        if len(g.accounts) >= accounts.MOST:
+    card = accounts.on_card()
+    if row["id"] not in {one["id"] for one in card}:
+        if len(card) >= accounts.MOST:
             return render_template("webmail-login.html", email=row["email"], adding=True, problem=(
                 f"You can keep up to {accounts.MOST} accounts here. Take one off the list first, in the account menu.")), 400
-        accounts.add(g.owner["id"], row)
+        accounts.add(accounts.head()["id"], row)
     remember_login(row["id"])
     session["current"] = row["id"]
     return redirect(accounts.home(row["id"]))
