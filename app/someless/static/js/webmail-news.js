@@ -1,7 +1,8 @@
-// New mail without a reload (webmail/news.py): every 30 seconds the page asks whether anything in
+// New mail without a reload (webmail/news.py): every few seconds the page asks whether anything in
 // the mailbox changed, and only then brings its list, counts and folders up to date (new mail at the
 // top, what's deleted or moved on another device gone). It asks at once when the tab is come back to,
-// when the network is back, and with the Refresh button. New mail rings (the new-mail sound, unless
+// when the network is back, and with the Refresh button, then every 3 seconds for 2 minutes (someone
+// waiting for a code); after that every 10 while it's in front, and every 30 out of sight. New mail rings (the new-mail sound, unless
 // it's switched off in Settings) and shows the computer's own notification, when that's switched on
 // and the webmail is out of sight.
 //
@@ -11,7 +12,10 @@
 (function () {
   var shell = document.querySelector("[data-wm-shell]");
   if (!shell || !window.fetch || !window.wm) return;
-  var EVERY = 30000;          // between looks
+  var WAITING = 3000;         // between looks just after the page is opened, come back to or refreshed...
+  var WAITS = 120000;         // ...for this long
+  var IN_FRONT = 10000;       // then, while it's in front
+  var EVERY = 30000;          // and out of sight
   var MOST = 240000;          // between tries while the webmail doesn't answer
   var LONGEST = 15000;        // a look not answered by then is given up
   var FORGOTTEN = 120000;     // nobody looked for this long: a page opened now starts afresh (no ring for old mail)
@@ -21,6 +25,7 @@
   var mine = null;            // where this page's list is
   var looks = 0;              // this page's, answered
   var fails = 0;
+  var came = Date.now();      // when the page was opened, come back to or refreshed
   var asking = false;
   var over = false;           // logged out: the next request goes to the login
   var timer = null;
@@ -121,11 +126,16 @@
   }
 
   // --- the looks ---
+  function pace() {
+    if (!inFront()) return EVERY;
+    return Date.now() - came < WAITS ? WAITING : IN_FRONT;
+  }
+
   function next() {
     clearTimeout(timer);
     if (over) return;
-    var gap = Math.min(MOST, EVERY * Math.pow(2, fails));
-    timer = setTimeout(look, Math.max(1000, gap - Math.min(gap, age(shared()))) + Math.random() * 3000);
+    var gap = Math.min(MOST, pace() * Math.pow(2, fails));
+    timer = setTimeout(look, Math.max(1000, gap - Math.min(gap, age(shared()))) + Math.random() * gap / 10);
   }
 
   // fresh: an answer this recent (milliseconds) will do; else the webmail is asked
@@ -133,7 +143,7 @@
     if (over || asking) return;
     sayFront();
     var known = shared();
-    if (age(known) < (fresh === undefined ? EVERY * 0.8 : fresh)) {
+    if (age(known) < (fresh === undefined ? pace() * 0.8 : fresh)) {
       follow(known.state);
       next();
       return;
@@ -159,7 +169,7 @@
         }
         follow(answer.state);
       })
-      .catch(function () { fails = Math.min(fails + 1, 3); })
+      .catch(function () { fails = Math.min(fails + 1, 6); })
       .then(function () {
         clearTimeout(late);
         asking = false;
@@ -178,14 +188,18 @@
   // back to the tab, or the network back: up to date at once
   function again() {
     fails = 0;
-    look(5000);
+    came = Date.now();
+    look(WAITING / 2);
   }
   document.addEventListener("visibilitychange", function () {
     sayFront();
     if (document.visibilityState === "visible") again();
   });
   window.addEventListener("online", again);
-  window.addEventListener("focus", sayFront);
+  window.addEventListener("focus", function () {
+    sayFront();
+    again();
+  });
   window.addEventListener("blur", function () { setTimeout(sayFront, 0); });   // (the message's own frame keeps it in front)
   window.addEventListener("pagehide", function () {
     try { if (inFront()) localStorage.removeItem(place + ":front"); } catch (error) { /* (gone with the tab) */ }
@@ -195,6 +209,7 @@
   var button = document.querySelector("[data-wm-refresh]");
   if (button) button.addEventListener("click", function () {
     fails = 0;
+    came = Date.now();
     look(0);
   });
 

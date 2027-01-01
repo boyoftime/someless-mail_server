@@ -1,4 +1,4 @@
-"""New mail without a reload (webmail/news.py): an open page asks every 30 seconds whether anything
+"""New mail without a reload (webmail/news.py): an open page asks every few seconds whether anything
 changed, and its list is brought up to date only when something did. Each look is short: nothing stays
 open, so open tabs can never use up the threads that serve the pages. The engine is the made-up one."""
 import threading
@@ -118,6 +118,15 @@ def test_the_page_says_where_to_look_and_with_what_sound(mail):
 
     assert 'data-news-url="/news"' in page and "sounds/new-mail.mp3" in page and "js/webmail-news.js" in page
     assert 'data-sound="1"' in page and 'data-notify="0"' in page   # the sound on, notifications off, to begin with
+
+
+def test_it_looks_faster_while_someone_waits(mail):
+    """A code on its way: every 3 seconds for 2 minutes after the page is opened, come back to or
+    refreshed, then 10 while it's in front, and 30 out of sight."""
+    script = mail.get("/static/js/webmail-news.js").get_data(as_text=True)
+
+    for line in ("WAITING = 3000;", "WAITS = 120000;", "IN_FRONT = 10000;", "EVERY = 30000;"):
+        assert line in script, line
 
 
 def test_a_look_never_touches_the_login(mail):

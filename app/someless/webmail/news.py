@@ -1,5 +1,6 @@
-"""New mail without a reload (webmail-news.js): an open page asks every 30 seconds whether anything
-in the mailbox changed. The engine keeps a state for the messages and one for the folders (JMAP,
+"""New mail without a reload (webmail-news.js): an open page asks every few seconds whether
+anything in the mailbox changed (every 3 just after it's opened or come back to, 10 while it's in front,
+30 out of sight). The engine keeps a state for the messages and one for the folders (JMAP,
 RFC 8620 5.1), so a look with nothing new is one small question. When something did, the page brings
 its list and counts up to date; when mail came to the Inbox, it's told who it's from too (the sound,
 the notification).
