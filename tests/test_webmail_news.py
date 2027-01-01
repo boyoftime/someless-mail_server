@@ -129,6 +129,14 @@ def test_it_looks_faster_while_someone_waits(mail):
         assert line in script, line
 
 
+def test_the_refresh_arrows_turn_with_each_look(mail):
+    script = mail.get("/static/js/webmail-news.js").get_data(as_text=True)
+    css = mail.get("/static/css/webmail-app.css").get_data(as_text=True)
+
+    assert 'classList.add("is-looking")' in script and "wm.reduceMotion" in script
+    assert ".wm-icon.is-looking svg { animation: spin" in css
+
+
 def test_a_look_never_touches_the_login(mail):
     """A look in the background, answered late, would put back the login as it was when it was asked:
     signed in again after Log out, or without a mailbox opened meanwhile."""

@@ -138,6 +138,17 @@
     timer = setTimeout(look, Math.max(1000, gap - Math.min(gap, age(shared()))) + Math.random() * gap / 10);
   }
 
+  // the Refresh button's arrows turn once, smoothly, with each look by itself (a click turns them
+  // its own way: webmail-list.js)
+  var button = document.querySelector("[data-wm-refresh]");
+  function turn() {
+    if (!button || wm.reduceMotion || document.visibilityState !== "visible" || button.classList.contains("is-turning")) return;
+    button.classList.add("is-looking");
+  }
+  if (button) button.addEventListener("animationend", function (event) {
+    if (event.animationName === "spin") button.classList.remove("is-looking");   // (not the click's own glow)
+  });
+
   // fresh: an answer this recent (milliseconds) will do; else the webmail is asked
   function look(fresh) {
     if (over || asking) return;
@@ -149,6 +160,7 @@
       return;
     }
     asking = true;
+    turn();
     share({ asked: Date.now() });
     var stop = window.AbortController ? new AbortController() : null;
     var late = setTimeout(function () { if (stop) stop.abort(); }, LONGEST);
@@ -206,7 +218,6 @@
   });
 
   // the Refresh button brings the list (webmail-list.js); new mail it finds rings as any
-  var button = document.querySelector("[data-wm-refresh]");
   if (button) button.addEventListener("click", function () {
     fails = 0;
     came = Date.now();

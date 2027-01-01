@@ -341,7 +341,7 @@
     again.addEventListener("click", function () {
       again.classList.add("is-turning");
       refresh().then(function () {}, function () {}).then(function () {
-        setTimeout(function () { again.classList.remove("is-turning"); }, 400);
+        setTimeout(function () { again.classList.remove("is-turning"); }, 750);   // (its turn finished: 0.7s)
       });
     });
   }
