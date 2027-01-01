@@ -1037,7 +1037,7 @@ def test_the_list_brings_the_folders_as_they_are_now(signed_in, jmap):
 
 
 def test_the_list_takes_out_what_went_elsewhere(signed_in):
-    """Live (webmail-live.js): a refresh brings what came, and takes out what was deleted or moved
+    """As mail comes (webmail-news.js): a refresh brings what came, and takes out what was deleted or moved
     on another device, as far as the fresh piece of the list reaches; the open message, if it
     went, closes, saying so (webmail-read.js)."""
     script = signed_in.get("/static/js/webmail-list.js").get_data(as_text=True)

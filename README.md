@@ -26,7 +26,7 @@ Hosted suites charge for every user, every month, and keep your mail on their se
 - **Built for your apps.** Websites and apps send through SMTP keys of their own, with expiry dates, apart from your team's mailboxes.
 - **An API for everything.** Your own apps add and authenticate domains, add senders, make mailboxes with every option, reset forgotten passwords and disable accounts, with API keys of their own. Its guide shows every call in cURL, JavaScript, Python and PHP, and hands the whole API to an AI assistant in one link.
 - **In control.** Disable a mailbox and its sender at once (and refuse its mail if you like), keep a mailbox's mail from being deleted, and see your server's health, RAM and disk on the Dashboard.
-- **A complete webmail.** Mail, calendar and contacts in the browser, light or dark: folders, search, a compose window with formatting and attachments, filters, auto-reply, forwarding and signatures, and new mail that arrives with a sound, without reloading.
+- **A complete webmail.** Mail, calendar and contacts in the browser, light or dark: folders, search, a compose window with formatting and attachments, filters, auto-reply, forwarding and signatures, and new mail that shows up by itself every 30 seconds, with a sound (or at once, with Refresh).
 - **On every device.** IMAP, POP3 and SMTP for any mail app, CalDAV and CardDAV for calendars and contacts, with quick setup for Android, iPhone and Windows.
 - **Secure by design.** Two-factor sign-in for the web interface, a lock after wrong passwords in the webmail, and encrypted connections for every mail app.
 - **A modern engine.** Built on [Stalwart](https://github.com/stalwartlabs/stalwart), a fast, secure mail engine written in Rust, in a single Docker image you update with one command.
@@ -474,7 +474,6 @@ Filters, the auto-reply, forwarding and the Undelivered folder are kept in the m
 | Scheme | `http` |
 | Forward hostname | `someless-mail` |
 | Forward port | `17090` |
-| Websockets Support | **On** (new mail arrives without reloading) |
 | SSL tab | Request a new SSL certificate, with **Force SSL** and **HTTP/2** on |
 
 Then, in **Settings → Miscellaneous → Webmail address**, type `https://webmail.example.com`, so the Mailboxes page opens the webmail there.
@@ -682,7 +681,6 @@ The same thanks, and the donate button, are in the web interface too: **Credits*
 - Programming language logos in the SMTP guide: [Devicon](https://github.com/devicons/devicon) 2.16.0 (MIT). The logos belong to their owners.
 - Android, Apple and Windows logos in the device setup: [Iconify's "logos"](https://github.com/gilbarbara/logos) and [Simple Icons](https://github.com/simple-icons/simple-icons) sets (CC0). The logos belong to their owners.
 - iPhone setup QR codes: [segno](https://github.com/heuer/segno), as above; the phone animation is from [LottieFiles](https://lottiefiles.com/).
-- The webmail's live new mail: [flask-sock](https://github.com/miguelgrinberg/flask-sock) 0.7.0 and [simple-websocket](https://github.com/miguelgrinberg/simple-websocket) 1.1.0 (MIT).
 - Cleaning the mail's HTML: [nh3](https://github.com/messense/nh3) 0.3.7 (MIT), built on [ammonia](https://github.com/rust-ammonia/ammonia).
 - Making attached pictures and PDFs smaller without losing anything: [libjpeg-turbo](https://libjpeg-turbo.org/)'s jpegtran (IJG and BSD licences) and [qpdf](https://github.com/qpdf/qpdf) (Apache-2.0), from Debian.
 - The webmail's animations are from [LottieFiles](https://lottiefiles.com/): the loading arrows and the unread-mail badge. So are the Dashboard's helicopter and the API guide's sparkle animations.

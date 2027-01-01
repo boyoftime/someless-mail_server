@@ -84,7 +84,7 @@ def test_each_tab_keeps_its_own_account(ceo, boxes):
     assert dict(listed(as_ceo))["ceo@pineloop.online"] and dict(listed(as_info))["info@pineloop.online"]
     # its links, forms and calls all carry its account
     assert f'href="/u/{boxes["info"]}/settings' in as_info and f'action="/u/{boxes["info"]}/logout"' in as_info
-    assert f'data-live-url="/u/{boxes["info"]}/live"' in as_info
+    assert f'data-news-url="/u/{boxes["info"]}/news"' in as_info
 
 
 def test_a_plain_address_opens_the_account_used_last(ceo, boxes):

@@ -83,12 +83,6 @@ class Jmap:
         with self._open("POST", f"/jmap/upload/{self.account_id}/", data, content_type or "application/octet-stream") as response:
             return json.load(response)
 
-    def events(self, timeout):
-        """The engine's push for the mailbox (JMAP's EventSource, RFC 8620 7.3): a stream to read
-        lines from ("event: state", "data: {StateChange}"). It says nothing between changes: a
-        read that waits longer than timeout seconds raises TimeoutError."""
-        return self._open("GET", "/jmap/eventsource/?types=*&closeafter=no&ping=0", timeout=timeout)
-
     def download(self, blob_id, name="file", content_type="application/octet-stream"):
         """A file of the mailbox's, to read from (and close)."""
         path = "/jmap/download/{}/{}/{}?accept={}".format(

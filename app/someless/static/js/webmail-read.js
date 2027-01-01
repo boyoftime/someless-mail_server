@@ -281,7 +281,7 @@
   }
 
   // Deleted or moved on another device (or in a mail app) while it was open here: it closes,
-  // saying so, as the list is brought up to date (webmail-list.js, live: webmail-live.js)
+  // saying so, as the list is brought up to date (webmail-list.js, webmail-news.js)
   var GONE_ELSEWHERE = "That message was moved or deleted on another device.";
   document.addEventListener("wm:gone-elsewhere", function (event) {
     if (openId && event.detail.ids.indexOf(openId) >= 0 && !asking) {

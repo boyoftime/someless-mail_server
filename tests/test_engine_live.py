@@ -349,3 +349,47 @@ def test_a_new_mailbox_files_its_notices_in_undelivered_from_the_start(app, live
 
     assert where("Failed to deliver message") == ["Undelivered"]
     assert where("Welcome aboard") in (["Inbox"], ["Junk Mail"])
+
+
+def test_a_look_for_new_mail_sees_what_the_engine_has(app, live):
+    """The webmail's look (webmail/news.py): the engine's states stay put while nothing happens, and
+    move when mail comes, when it's read and when it's deleted."""
+    import time
+
+    from someless import mail_password
+    from someless.db import get_db
+    from someless.engine import sync
+    from someless.webmail import news
+    from someless.webmail.jmap import Jmap
+
+    with app.app_context():
+        domain_id = _live_domain_and_key(app)
+        db = get_db()
+        db.execute("INSERT INTO mailboxes (email, domain_id, quota_bytes, password_hash, created_at)"
+                   " VALUES ('ceo@example.com', ?, ?, ?, 0)", (domain_id, 50 * 1024 ** 2, mail_password.hash_password("Mailbox-Pass-123!")))
+        db.commit()
+        assert sync.run(), engine_module.state()["sync_error"]
+        jmap = Jmap("ceo@example.com", engine_module.secret("webmail_password"))
+
+    def put(subject):
+        blob = jmap.upload(f"From: amina@friend.test\r\nTo: ceo@example.com\r\nSubject: {subject}\r\n\r\nHi!\r\n".encode(), "message/rfc822")
+        made = jmap.call(("Email/import", {"emails": {"one": {"blobId": blob["blobId"], "mailboxIds": {inbox: True}}}}))[0]
+        return made["created"]["one"]["id"]
+
+    empty, inbox = news._state(jmap)
+    assert inbox and news._latest(jmap, inbox) is None
+    first = put("First")
+    one, _ = news._state(jmap)
+    assert one != empty and news._state(jmap)[0] == one   # (and stays put)
+    count, newest, since = news._arrived(jmap, inbox, None)
+    assert count == 1 and newest[0]["subject"] == "First"
+    time.sleep(1.1)
+    put("Second")
+    count, newest, since = news._arrived(jmap, inbox, since)
+    assert (count, [message["subject"] for message in newest]) == (1, ["Second"])
+    two, _ = news._state(jmap)
+    jmap.call(("Email/set", {"update": {first: {"keywords/$seen": True}}}))
+    read, _ = news._state(jmap)
+    jmap.call(("Email/set", {"destroy": [first]}))
+    assert len({empty, one, two, read, news._state(jmap)[0]}) == 5
+    assert news._arrived(jmap, inbox, since)[1] == []

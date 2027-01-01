@@ -18,6 +18,7 @@ from pathlib import Path
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 from markupsafe import Markup, escape
+from flask.sessions import SecureCookieSessionInterface
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError, generate_csrf
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -103,7 +104,7 @@ def _keep_account_in_address():
     to its account's own address, so the tab keeps it whatever the others switch to."""
     if (g.mailbox is None or len(g.accounts) < 2 or "someless.account" in request.environ or request.method != "GET"
             or request.endpoint in (None, "static", "healthz", "login", "logout", "enter", "sso")
-            or (request.blueprint or "") == "dav" or request.headers.get("Upgrade", "").lower() == "websocket"):
+            or (request.blueprint or "") in ("dav", "news")):
         return None
     query = request.query_string.decode("utf-8", "replace")
     return redirect(accounts.home(g.mailbox["id"]).rstrip("/") + request.path + (f"?{query}" if query else ""))
@@ -265,6 +266,16 @@ def page_left_open(error):
                            problem=LEFT_OPEN), 400
 
 
+class Logins(SecureCookieSessionInterface):
+    """The login's cookie, set again on every visit (LOGIN_LASTS), but never by a look for new mail
+    (news.py): a page's own, in the background, answered late, it would put the login back as it was
+    when it was asked (before Log out, or before another mailbox was opened beside it)."""
+
+    def save_session(self, app, session, response):
+        if request.endpoint != "news.look":
+            super().save_session(app, session, response)
+
+
 def create_webmail_app(test_config=None):
     # (the package's folder is webmail/; its templates and static files are the panel's)
     app = Flask(__name__, root_path=str(Path(__file__).resolve().parent.parent))
@@ -284,12 +295,12 @@ def create_webmail_app(test_config=None):
     data_dir.mkdir(parents=True, exist_ok=True)
     app.config["SECRET_KEY"] = _load_secret_key(data_dir)
     app.wsgi_app = accounts.AccountPaths(ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1))   # (/u/<id>/...)
+    app.session_interface = Logins()
     csrf = CSRFProtect(app)
     db.init_app(app)
     fingerprint_static_links(app)
 
-    from . import calendar, compose, contacts, dav, mail, settings
-    from .live import sock
+    from . import calendar, compose, contacts, dav, mail, news, settings
     app.before_request(_load_mailbox)
     app.before_request(_keep_account_in_address)
     app.jinja_env.globals["account_card"] = accounts.card   # (the account card's list: webmail-top.html)
@@ -299,6 +310,7 @@ def create_webmail_app(test_config=None):
     app.add_url_rule("/sso/<token>", "sso", sso)
     app.add_url_rule("/healthz", "healthz", healthz)
     app.register_blueprint(mail.bp)
+    app.register_blueprint(news.bp)
     app.jinja_env.globals["kept_mail"] = mail.kept_mail   # (Disable delete: the delete buttons go)
     app.register_blueprint(compose.bp)
     app.register_blueprint(settings.bp)
@@ -308,7 +320,6 @@ def create_webmail_app(test_config=None):
     app.register_blueprint(dav.bp)
     app.register_blueprint(accounts.bp)
     csrf.exempt(dav.bp)   # (calendar and contacts apps sign in with a password, and have no page to carry a token)
-    sock.init_app(app)
     app.register_error_handler(CSRFError, page_left_open)
     app.add_template_filter(highlight, "highlight")
 
