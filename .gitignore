@@ -7,3 +7,7 @@ devdata/
 
 # design mockups made while brainstorming (not part of the product)
 .superpowers/
+
+# Claude's memories and chat for this project: on this PC only, never on GitHub
+/claude-memory/
+/CLAUDE.local.md
